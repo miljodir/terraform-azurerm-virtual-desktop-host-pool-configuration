@@ -12,7 +12,11 @@ variable "fslogix" {
     replication_type           = optional(string, "ZRS")
     share_name                 = optional(string, "profiles")
     quota_gib                  = optional(number, 100)
-    smb_security_profile       = optional(string, "maximum_security")
+    # Provisioned v2 (e.g. PremiumV2_ZRS) applies only to new accounts; changing it replaces the account.
+    provisioned_billing_model_version = optional(string)
+    provisioned_iops                  = optional(number)
+    provisioned_bandwidth_mibps       = optional(number)
+    smb_security_profile              = optional(string, "maximum_security")
     smb_settings = optional(object({
       versions                        = list(string)
       authentication_types            = list(string)
@@ -47,10 +51,29 @@ variable "fslogix" {
       contains(["LRS", "ZRS"], var.fslogix.replication_type) &&
       can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", var.fslogix.share_name)) &&
       length(var.fslogix.share_name) >= 3 && length(var.fslogix.share_name) <= 63 &&
-      var.fslogix.quota_gib >= 100 && var.fslogix.quota_gib <= 102400 &&
-      floor(var.fslogix.quota_gib) == var.fslogix.quota_gib
+      floor(var.fslogix.quota_gib) == var.fslogix.quota_gib && (
+        var.fslogix.provisioned_billing_model_version == "V2"
+        ? var.fslogix.quota_gib >= 32 && var.fslogix.quota_gib <= 262144
+        : var.fslogix.quota_gib >= 100 && var.fslogix.quota_gib <= 102400
+      )
     )
-    error_message = "Use an Azure storage name (3-24 lowercase alphanumerics), LRS or ZRS, a valid 3-63 character share name, and an integer Premium share quota of 100-102400 GiB."
+    error_message = "Use an Azure storage name (3-24 lowercase alphanumerics), LRS or ZRS, a valid 3-63 character share name, and an integer share quota of 100-102400 GiB (provisioned v1) or 32-262144 GiB (provisioned v2)."
+  }
+
+  validation {
+    condition = var.fslogix == null ? true : (
+      contains(["V2"], coalesce(var.fslogix.provisioned_billing_model_version, "V2")) &&
+      (var.fslogix.provisioned_billing_model_version == "V2" || (var.fslogix.provisioned_iops == null && var.fslogix.provisioned_bandwidth_mibps == null)) &&
+      (var.fslogix.provisioned_iops == null ? true : (
+        var.fslogix.provisioned_iops >= 3000 && var.fslogix.provisioned_iops <= 102400 &&
+        floor(var.fslogix.provisioned_iops) == var.fslogix.provisioned_iops
+      )) &&
+      (var.fslogix.provisioned_bandwidth_mibps == null ? true : (
+        var.fslogix.provisioned_bandwidth_mibps >= 100 && var.fslogix.provisioned_bandwidth_mibps <= 10340 &&
+        floor(var.fslogix.provisioned_bandwidth_mibps) == var.fslogix.provisioned_bandwidth_mibps
+      ))
+    )
+    error_message = "provisioned_billing_model_version must be null (provisioned v1) or V2. provisioned_iops (integer 3000-102400) and provisioned_bandwidth_mibps (integer 100-10340) require V2; null uses the Azure-recommended values for the share size."
   }
 
   validation {

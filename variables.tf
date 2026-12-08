@@ -3,18 +3,19 @@ variable "name" {
   type        = string
   description = "shortname og the hostpool. eg. aksmgt, sqlmgt"
   validation {
-    condition     = length(var.name) <= 6
-    error_message = "The name can be a maximum of 6 characters"
+    condition     = length(var.name) <= 7
+    error_message = "The name can be a maximum of 7 characters"
   }
 }
 
 variable "vm_name_prefix" {
   type        = string
-  description = "If you don't want a dynamically generated name prefix, specify it here."
+  description = "If you don't want a dynamically generated name prefix, specify it here. AVD names session hosts '<prefix>-<n>' with an unpadded sequential number starting at 0 (e.g. prefix-0, prefix-1)."
   default     = ""
   validation {
-    condition     = length(var.vm_name_prefix) <= 10
-    error_message = "The name can be a maximum of 10 characters"
+    # The sessionHostConfigurations API limits vmNamePrefix to 11 characters.
+    condition     = length(var.vm_name_prefix) <= 11
+    error_message = "The name can be a maximum of 11 characters"
   }
 }
 

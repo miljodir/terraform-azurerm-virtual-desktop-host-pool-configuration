@@ -3,6 +3,7 @@ variable "location" {}
 variable "resource_group_name" {}
 variable "account_kind" {}
 variable "sku_name" {}
+variable "provisioned_billing_model_version" {}
 variable "allowed_copy_scope" {}
 variable "sftp_enabled" {}
 variable "is_hns_enabled" {}

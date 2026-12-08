@@ -67,14 +67,15 @@ module "fslogix" {
   location             = coalesce(each.value.location, var.location)
   resource_group_name  = each.value.create_resource_group ? azurerm_resource_group.fslogix[each.key].name : each.value.resource_group_name
 
-  account_kind                  = "FileStorage"
-  sku_name                      = "Premium_${each.value.replication_type}"
-  allowed_copy_scope            = "AAD"
-  sftp_enabled                  = false
-  is_hns_enabled                = false
-  shared_access_key_enabled     = false
-  public_network_access_enabled = false
-  allow_known_public_ips        = false
+  account_kind                      = "FileStorage"
+  sku_name                          = "Premium_${each.value.replication_type}"
+  provisioned_billing_model_version = each.value.provisioned_billing_model_version
+  allowed_copy_scope                = "AAD"
+  sftp_enabled                      = false
+  is_hns_enabled                    = false
+  shared_access_key_enabled         = false
+  public_network_access_enabled     = false
+  allow_known_public_ips            = false
 
   subnet_id            = each.value.private_endpoint_subnet_id
   private_endpoints    = ["file"]
@@ -124,6 +125,24 @@ resource "azurerm_storage_share" "fslogix" {
       condition     = (each.value.create_resource_group ? coalesce(each.value.resource_group_name, "${local.pool_name}-data") : each.value.resource_group_name) != local.pool_name
       error_message = "FSLogix data must not be stored in the replaceable host resource group."
     }
+  }
+}
+
+# azurerm_storage_share cannot set provisioned v2 IOPS/throughput; patch only the explicitly requested values.
+resource "azapi_update_resource" "fslogix_share_provisioning" {
+  for_each = {
+    for key, config in local.fslogix : key => config
+    if config.provisioned_iops != null || config.provisioned_bandwidth_mibps != null
+  }
+
+  type        = "Microsoft.Storage/storageAccounts/fileServices/shares@2024-01-01"
+  resource_id = azurerm_storage_share.fslogix[each.key].id
+
+  body = {
+    properties = merge(
+      each.value.provisioned_iops == null ? {} : { provisionedIops = each.value.provisioned_iops },
+      each.value.provisioned_bandwidth_mibps == null ? {} : { provisionedBandwidthMibps = each.value.provisioned_bandwidth_mibps },
+    )
   }
 }
 
