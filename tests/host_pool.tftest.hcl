@@ -359,6 +359,104 @@ run "fslogix_defaults" {
     condition     = azurerm_role_assignment.fslogix_users["users"].role_definition_name == "Storage File Data SMB Share Contributor"
     error_message = "Profile users should get SMB share contributor on the share."
   }
+
+  assert {
+    condition     = length(azapi_update_resource.fslogix_share_provisioning) == 0
+    error_message = "Provisioned v1 defaults should not patch share IOPS or throughput."
+  }
+}
+
+run "fslogix_provisioned_v2" {
+  command = plan
+
+  variables {
+    name           = "avdhost"
+    vm_name_prefix = "pgisavdhost"
+    fslogix = {
+      storage_account_name              = "ttestavdprofiles"
+      private_endpoint_subnet_id        = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-network/providers/Microsoft.Network/virtualNetworks/vnet-test/subnets/snet-pe"
+      user_group_ids                    = { users = "00000000-0000-0000-0000-000000000001" }
+      administrator_group_ids           = { admins = "00000000-0000-0000-0000-000000000002" }
+      provisioned_billing_model_version = "V2"
+      quota_gib                         = 64
+      provisioned_iops                  = 3500
+      provisioned_bandwidth_mibps       = 125
+    }
+  }
+
+  override_module {
+    target = module.fslogix
+    outputs = {
+      storage_account = {
+        id                  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/t-test-avdhost-data/providers/Microsoft.Storage/storageAccounts/ttestavdprofiles"
+        name                = "ttestavdprofiles"
+        resource_group_name = "t-test-avdhost-data"
+      }
+      private_endpoints = {
+        file = {
+          id                         = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/t-test-avdhost-data/providers/Microsoft.Network/privateEndpoints/pe-file"
+          private_service_connection = [{ private_ip_address = "10.0.0.5" }]
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_storage_share.fslogix["profiles"].quota == 64
+    error_message = "Provisioned v2 shares should accept storage below the v1 100 GiB minimum."
+  }
+
+  assert {
+    condition     = azapi_update_resource.fslogix_share_provisioning["profiles"].body.properties.provisionedIops == 3500 && azapi_update_resource.fslogix_share_provisioning["profiles"].body.properties.provisionedBandwidthMibps == 125
+    error_message = "Provisioned v2 IOPS and throughput should be patched onto the share."
+  }
+
+  assert {
+    condition     = azapi_resource.avd_host_config[0].body.properties.vmNamePrefix == "pgisavdhost"
+    error_message = "An 11-character VM name prefix should be accepted."
+  }
+
+  assert {
+    condition     = azuread_group.avd_host_group.dynamic_membership[0].rule == "(device.displayName -startsWith \"pgisavdhost\") and (device.deviceOSType -eq \"Windows\")"
+    error_message = "Host device group should match the 11-character prefix."
+  }
+}
+
+run "fslogix_v1_rejects_provisioned_iops" {
+  command = plan
+
+  variables {
+    fslogix = {
+      storage_account_name       = "ttestdskprofiles"
+      private_endpoint_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-network/providers/Microsoft.Network/virtualNetworks/vnet-test/subnets/snet-pe"
+      user_group_ids             = { users = "00000000-0000-0000-0000-000000000001" }
+      administrator_group_ids    = { admins = "00000000-0000-0000-0000-000000000002" }
+      provisioned_iops           = 3500
+    }
+  }
+
+  expect_failures = [var.fslogix]
+}
+
+run "invalid_vm_name_prefix_length" {
+  command = plan
+
+  variables {
+    vm_name_prefix = "pgisavdhost1"
+  }
+
+  expect_failures = [var.vm_name_prefix]
+}
+
+run "generated_vm_name_prefix_too_long" {
+  command = plan
+
+  variables {
+    name              = "avdhost"
+    subscription_name = "t-test1"
+  }
+
+  expect_failures = [azapi_resource.avd_host_config]
 }
 
 run "fslogix_must_not_use_host_resource_group" {
@@ -414,7 +512,7 @@ run "invalid_name_length" {
   command = plan
 
   variables {
-    name = "toolong"
+    name = "toolong1"
   }
 
   expect_failures = [var.name]

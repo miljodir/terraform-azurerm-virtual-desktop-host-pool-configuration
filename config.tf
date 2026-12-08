@@ -60,4 +60,11 @@ resource "azapi_resource" "avd_host_config" {
     azurerm_role_assignment.pool_network_contributor,
     azurerm_role_assignment.pool_vault_secrets_user
   ]
+
+  lifecycle {
+    precondition {
+      condition     = length(local.vm_name_prefix) <= 11
+      error_message = "The effective VM name prefix '${local.vm_name_prefix}' exceeds the 11-character API limit. Set vm_name_prefix explicitly."
+    }
+  }
 }
