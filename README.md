@@ -9,6 +9,10 @@ This module utilizes Azure Virtual Desktop Session host management policy to aut
 
 Session hosts use [Trusted Launch](https://learn.microsoft.com/en-us/azure/virtual-machines/trusted-launch) with Secure Boot and vTPM by default. Set the `hostconfig_security_*` inputs to override this when a compatible VM size or image isn't available.
 
+## Session host naming
+
+`name` is at most 7 characters. The VM name prefix defaults to `<subscription_name><name>` without dashes; override it with `vm_name_prefix`. The session host configuration API limits the effective prefix to **11 characters**, which the module enforces. AVD appends a hyphen and an unpadded sequential number starting at 0, so prefix `examplehost` yields `examplehost-0`, `examplehost-1`, … `examplehost-10`. Zero-padded suffixes such as `-01` are not configurable. The FSLogix bootstrap host check (`^<prefix>-\d+$`) and the dynamic Entra device group (`startsWith <prefix>`) follow this format.
+
 ## Staged session host provisioning
 
 Set `hostconfig_provisioning_enabled = false` for initial preparation. The module still creates the resource group, host pool with its system-assigned managed identity, workspace, access groups, and enabled role assignments, but creates neither `sessionHostConfigurations/default` nor `sessionHostManagements/default`. The `hostconfig` output is `null` in this stage. Scaling is independent of this gate: disable `enable_scaling` and `start_vm_on_connect` when preparing an isolated pilot.
@@ -71,13 +75,31 @@ One nullable typed object, `fslogix`:
 | `location` | string / null | Defaults to module `location`; match the existing data RG when using one. |
 | `replication_type` | string / `ZRS` | Premium ZRS; LRS allowed for dev/test or regional availability. |
 | `share_name` | string / `profiles` | SMB share name. |
-| `quota_gib` | number / `100` | Integer 100–102400 GiB. |
+| `quota_gib` | number / `100` | Provisioned storage size. Integer 100–102400 GiB (v1) or 32–262144 GiB (v2). |
+| `provisioned_billing_model_version` | string / null | Null keeps provisioned v1 (`Premium_<replication>`). `V2` creates an SSD provisioned v2 account (for example `PremiumV2_ZRS`). Set only on new accounts: changing it replaces the account. |
+| `provisioned_iops` | number / null | V2 only. Integer 3000–102400. Null keeps the Azure-recommended value for `quota_gib`. |
+| `provisioned_bandwidth_mibps` | number / null | V2 only. Integer 100–10340 MiB/s. Null keeps the Azure-recommended value for `quota_gib`. |
 | `smb_security_profile` | string / `maximum_security` | Azure Files SMB security preset: `maximum_security` (hardened default) or `maximum_compatibility` (portal "Maximum compatibility"). Ignored when `smb_settings` is set. |
 | `smb_settings` | object / null | Custom SMB override with nonempty lists `versions`, `authentication_types`, `kerberos_ticket_encryption_type`, `channel_encryption_type` (Azure-allowed values only). Takes precedence over `smb_security_profile`. |
 
 Map **keys** and feature enablement must be plan-known; group IDs can be provider-computed. Keep admin groups distinct from user groups. Only `Group` principals are assigned. Users receive share-scoped **Storage File Data SMB Share Contributor**. Administrators receive share-scoped **Storage File Data SMB Share Elevated Contributor**, account-scoped **Storage File Data Privileged Contributor**, and account-scoped **Reader** (explicitly needed for portal administration). Privileged OAuth access bypasses file ACLs: restrict it to approved administrators; this dedicated account should contain only profile data.
 
 The account is private-only Premium FileStorage with keys disabled, AADKERB, TLS 1.2 minimum, configurable SMB security (see below), and 30-day share soft-delete retention. No default share permission is granted. A File private endpoint is created in the data RG. Register `Microsoft.Storage` and `Microsoft.Network` in the caller's provider setup. This feature adds no passwords, tenant writes, diagnostic settings or tags.
+
+#### Provisioned v2
+
+```hcl
+fslogix = {
+  # ...
+  replication_type                  = "ZRS"
+  provisioned_billing_model_version = "V2" # PremiumV2_ZRS
+  quota_gib                         = 512
+  provisioned_iops                  = 3500 # Optional; null uses the Azure recommendation.
+  provisioned_bandwidth_mibps       = 150  # Optional; null uses the Azure recommendation.
+}
+```
+
+`azurerm_storage_share` cannot set provisioned IOPS or throughput, so the module patches only the explicitly set values with `azapi_update_resource` (`Microsoft.Storage/storageAccounts/fileServices/shares@2024-01-01`). Leaving both null creates no extra resource. With default inputs, existing provisioned v1 accounts and shares are unchanged. Switching an existing account between v1 and v2 is not an in-place update; create a new account and migrate profiles.
 
 #### SMB security profile
 
