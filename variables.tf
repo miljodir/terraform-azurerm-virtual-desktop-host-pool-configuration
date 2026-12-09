@@ -3,8 +3,8 @@ variable "name" {
   type        = string
   description = "shortname og the hostpool. eg. aksmgt, sqlmgt"
   validation {
-    condition     = length(var.name) <= 7
-    error_message = "The name can be a maximum of 7 characters"
+    condition     = length(var.name) <= 10
+    error_message = "The name can be a maximum of 10 characters"
   }
 }
 

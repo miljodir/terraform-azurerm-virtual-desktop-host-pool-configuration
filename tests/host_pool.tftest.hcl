@@ -448,11 +448,30 @@ run "invalid_vm_name_prefix_length" {
   expect_failures = [var.vm_name_prefix]
 }
 
+run "long_pool_name_with_explicit_vm_name_prefix" {
+  command = plan
+
+  variables {
+    name           = "avdhosts01"
+    vm_name_prefix = "examplehost"
+  }
+
+  assert {
+    condition     = azapi_resource.avd_host_pool.name == "t-test-avdhosts01" && azurerm_resource_group.main.name == "t-test-avdhosts01"
+    error_message = "A 10-character pool name should be accepted and used for the pool and resource group."
+  }
+
+  assert {
+    condition     = azapi_resource.avd_host_config[0].body.properties.vmNamePrefix == "examplehost"
+    error_message = "A long pool name should use the explicitly supplied VM name prefix."
+  }
+}
+
 run "generated_vm_name_prefix_too_long" {
   command = plan
 
   variables {
-    name              = "avdhost"
+    name              = "avdhosts02"
     subscription_name = "t-test1"
   }
 
@@ -512,7 +531,7 @@ run "invalid_name_length" {
   command = plan
 
   variables {
-    name = "toolong1"
+    name = "avdhosts001"
   }
 
   expect_failures = [var.name]
