@@ -49,6 +49,12 @@ These are unit-style tests: they verify how the module turns inputs into
 resource configuration. They do not prove that Azure accepts the configuration;
 that still happens when a consuming workload runs `terraform plan`/`apply`.
 
+In particular, mocked-provider cleanup does not exercise AzAPI's HTTP DELETE
+implementation. Passing these tests does not validate retirement of the two
+session-host singleton children. Their API and state-migration limitations are
+documented in [TEARDOWN.md](TEARDOWN.md); a real plan alone also cannot establish
+that a deletion endpoint succeeds.
+
 ## Testing without the registry module
 
 The FSLogix test runs override outputs from the `miljodir/storage-account/azurerm`
