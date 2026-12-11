@@ -71,6 +71,32 @@ variable "hostconfig_vm_size" {
   description = "The size of the virtual machines in the host pool."
 }
 
+variable "hostconfig_image_type" {
+  type        = string
+  default     = "Marketplace"
+  nullable    = false
+  description = "The type of image to use for session hosts: Marketplace or Custom."
+
+  validation {
+    condition     = contains(["Marketplace", "Custom"], var.hostconfig_image_type)
+    error_message = "hostconfig_image_type must be Marketplace or Custom."
+  }
+}
+
+variable "hostconfig_custom_image_id" {
+  type        = string
+  default     = null
+  description = "Resource ID of an Azure Compute Gallery image version (recommended), gallery image definition, or managed image when hostconfig_image_type is Custom. Must be null when hostconfig_image_type is Marketplace."
+
+  validation {
+    condition = var.hostconfig_custom_image_id == null ? true : can(regex(
+      "(?i)^/subscriptions/[^/[:space:]]+/resourceGroups/[^/[:space:]]+/providers/Microsoft\\.Compute/(galleries/[^/[:space:]]+/images/[^/[:space:]]+(/versions/[^/[:space:]]+)?|images/[^/[:space:]]+)$",
+      var.hostconfig_custom_image_id
+    ))
+    error_message = "hostconfig_custom_image_id must be null or an Azure Compute Gallery image version/definition ID or managed image resource ID."
+  }
+}
+
 variable "hostconfig_image_publisher" {
   type        = string
   default     = "MicrosoftWindowsDesktop"
@@ -279,6 +305,13 @@ variable "assign_vault_permission" {
   type        = bool
   description = "If true, the module will assign the 'Key Vault Secrets User' role to the Host Pool managed identity for the specified Key Vault."
   default     = true
+}
+
+variable "assign_custom_image_permission" {
+  type        = bool
+  default     = true
+  nullable    = false
+  description = "If true and hostconfig_image_type is Custom, assigns the 'Reader' role to the host pool managed identity on the Azure Compute Gallery (for gallery images) or managed image resource."
 }
 
 variable "validate_environment" {

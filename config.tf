@@ -24,15 +24,24 @@ resource "azapi_resource" "avd_host_config" {
           mdmProviderGuid = var.hostconfig_mdm_guid
         }
       }
-      imageInfo = {
-        type = "Marketplace"
-        marketplaceInfo = {
-          publisher    = var.hostconfig_image_publisher
-          offer        = var.hostconfig_image_offer
-          sku          = local.use_avd_sku
-          exactVersion = local.use_avd_sku_version
-        }
-      }
+      imageInfo = merge(
+        {
+          type = var.hostconfig_image_type
+        },
+        var.hostconfig_image_type == "Custom" ? {
+          customInfo = {
+            resourceId = var.hostconfig_custom_image_id
+          }
+        } : {},
+        var.hostconfig_image_type == "Marketplace" ? {
+          marketplaceInfo = {
+            publisher    = var.hostconfig_image_publisher
+            offer        = var.hostconfig_image_offer
+            sku          = local.use_avd_sku
+            exactVersion = local.use_avd_sku_version
+          }
+        } : {}
+      )
       networkInfo = {
         subnetId = var.subnet_id
       }
@@ -58,7 +67,8 @@ resource "azapi_resource" "avd_host_config" {
     azurerm_role_assignment.pool_compute_contributor,
     azurerm_role_assignment.avd_network_contributor,
     azurerm_role_assignment.pool_network_contributor,
-    azurerm_role_assignment.pool_vault_secrets_user
+    azurerm_role_assignment.pool_vault_secrets_user,
+    azurerm_role_assignment.pool_custom_image_reader
   ]
 
   lifecycle {

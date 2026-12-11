@@ -23,6 +23,23 @@ resource "azapi_resource" "avd_host_pool" {
       preferredAppGroupType = var.preferred_app_group_type
     }
   }
+
+  lifecycle {
+    precondition {
+      condition     = var.hostconfig_image_type != "Custom" || var.hostconfig_custom_image_id != null
+      error_message = "hostconfig_custom_image_id must be set when hostconfig_image_type is Custom."
+    }
+
+    precondition {
+      condition     = var.hostconfig_image_type != "Marketplace" || var.hostconfig_custom_image_id == null
+      error_message = "hostconfig_custom_image_id must be null when hostconfig_image_type is Marketplace. Set hostconfig_image_type = \"Custom\" to use a custom image."
+    }
+
+    precondition {
+      condition     = var.hostconfig_image_type != "Custom" || !local.marketplace_image_inputs_overridden
+      error_message = "Marketplace image variables (hostconfig_image_publisher, hostconfig_image_publisher_location, hostconfig_image_offer, hostconfig_image_sku, hostconfig_image_version) cannot be overridden when hostconfig_image_type is Custom."
+    }
+  }
 }
 
 resource "azurerm_role_assignment" "pool_network_contributor" {
@@ -37,6 +54,14 @@ resource "azurerm_role_assignment" "pool_compute_contributor" {
   count                = var.assign_compute_permission ? 1 : 0
   scope                = azurerm_resource_group.main.id
   role_definition_name = "Desktop Virtualization Virtual Machine Contributor"
+  principal_id         = azapi_resource.avd_host_pool.identity[0].principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "pool_custom_image_reader" {
+  count                = var.hostconfig_image_type == "Custom" && var.assign_custom_image_permission ? 1 : 0
+  scope                = local.custom_image_rbac_scope
+  role_definition_name = "Reader"
   principal_id         = azapi_resource.avd_host_pool.identity[0].principal_id
   principal_type       = "ServicePrincipal"
 }

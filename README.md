@@ -9,6 +9,34 @@ This module utilizes Azure Virtual Desktop Session host management policy to aut
 
 Session hosts use [Trusted Launch](https://learn.microsoft.com/en-us/azure/virtual-machines/trusted-launch) with Secure Boot and vTPM by default. Set the `hostconfig_security_*` inputs to override this when a compatible VM size or image isn't available.
 
+## Custom images (Azure Compute Gallery)
+
+By default, `hostconfig_image_type = "Marketplace"` uses Azure Marketplace images (`hostconfig_image_publisher`, `hostconfig_image_offer`, `hostconfig_image_sku`, `hostconfig_image_version`). To use a custom image from an Azure Compute Gallery (or a managed image) instead, set `hostconfig_image_type = "Custom"` and `hostconfig_custom_image_id`:
+
+```hcl
+module "avd_desktop" {
+  source = "miljodir/virtual-desktop-host-pool-configuration/azurerm"
+
+  name              = "dsk"
+  subscription_name = "p-example"
+  subnet_id         = var.avd_subnet_id
+
+  hostconfig_image_type      = "Custom"
+  hostconfig_custom_image_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-images/providers/Microsoft.Compute/galleries/galexample/images/win11-avd-custom/versions/1.0.0"
+}
+```
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `hostconfig_image_type` | `Marketplace` | Image source type: `Marketplace` or `Custom`. |
+| `hostconfig_custom_image_id` | `null` | Azure Compute Gallery image version ID (recommended), gallery image definition ID, or managed image ID. Required when `hostconfig_image_type = "Custom"`; must be `null` for `Marketplace`. |
+| `assign_custom_image_permission` | `true` | When `hostconfig_image_type = "Custom"`, assigns the built-in `Reader` role to the host pool managed identity on the parent Azure Compute Gallery (or managed image resource). |
+
+- **Schema and version pinning**: When `hostconfig_image_type = "Custom"`, the module emits `imageInfo.type = "Custom"` with `imageInfo.customInfo.resourceId` (omitting `marketplaceInfo`) and skips Marketplace SKU/version lookups. Pinning an explicit gallery image version (`/versions/<version>`) is recommended so session host updates detect new builds deterministically.
+- **Input validation**: Marketplace image variables (`hostconfig_image_publisher`, `hostconfig_image_publisher_location`, `hostconfig_image_offer`, `hostconfig_image_sku`, `hostconfig_image_version`) cannot be overridden when `hostconfig_image_type = "Custom"`, and `hostconfig_custom_image_id` cannot be set when `hostconfig_image_type = "Marketplace"`.
+- **RBAC**: The host pool's `Desktop Virtualization Virtual Machine Contributor` assignment only covers the host pool's own resource group. When the custom image lives in another resource group, the host pool's system-assigned managed identity needs read access (`Microsoft.Compute/galleries/read`, `Microsoft.Compute/galleries/images/read`, `Microsoft.Compute/galleries/images/versions/read`, or `Microsoft.Compute/images/read`). With `assign_custom_image_permission = true`, the module grants built-in `Reader` at the parent Azure Compute Gallery scope (or managed image scope), which covers all three gallery read permissions without recreating the assignment on version updates, and runs during staged preparation (`hostconfig_provisioning_enabled = false`) so permissions can propagate before provisioning. Set `assign_custom_image_permission = false` if gallery permissions are managed externally.
+- **Azure constraints**: Azure Virtual Desktop session host configurations require custom images to match the VM security type (Generation 2 for Trusted Launch / Confidential VM), require Azure Compute Gallery images to reside in the same subscription as the host pool, and recommend at least two replicas per region.
+
 ## Session host naming
 
 `name` is at most 10 characters. The VM name prefix defaults to `<subscription_name><name>` without dashes; override it with `vm_name_prefix`. The session host configuration API limits the effective prefix to **11 characters**, which the module enforces. For longer pool names such as `avdhosts01` or `avdhosts02`, set `vm_name_prefix` explicitly if the generated prefix would exceed this limit. AVD appends a hyphen and an unpadded sequential number starting at 0, so prefix `examplehost` yields `examplehost-0`, `examplehost-1`, … `examplehost-10`. Zero-padded suffixes such as `-01` are not configurable. The FSLogix bootstrap host check (`^<prefix>-\d+$`) and the dynamic Entra device group (`startsWith <prefix>`) follow this format.
