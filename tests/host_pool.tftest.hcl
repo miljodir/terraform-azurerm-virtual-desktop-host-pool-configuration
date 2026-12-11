@@ -63,7 +63,7 @@ variables {
 
 # Marketplace image lookups are data sources; return fixed SKU and version lists.
 override_data {
-  target = data.azapi_resource_list.image_offer_skus
+  target = data.azapi_resource_list.image_offer_skus[0]
   values = {
     output = {
       names = ["win11-23h2-avd", "win11-24h2-avd", "win11-24h2-ent"]
@@ -72,7 +72,7 @@ override_data {
 }
 
 override_data {
-  target = data.azapi_resource_list.image_offer_sku_versions
+  target = data.azapi_resource_list.image_offer_sku_versions[0]
   values = {
     output = {
       names = ["26100.1000.240101", "26100.2000.240201"]
@@ -128,6 +128,16 @@ run "defaults" {
   assert {
     condition     = local.use_avd_sku_version == "26100.2000.240201"
     error_message = "The latest image version should be selected."
+  }
+
+  assert {
+    condition     = azapi_resource.avd_host_config[0].body.properties.imageInfo.type == "Marketplace" && !contains(keys(azapi_resource.avd_host_config[0].body.properties.imageInfo), "customInfo")
+    error_message = "Marketplace imageInfo should be emitted by default without customInfo."
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.pool_custom_image_reader) == 0
+    error_message = "No custom image Reader assignment should be created for Marketplace images."
   }
 
   assert {
@@ -555,4 +565,145 @@ run "invalid_script_url" {
   }
 
   expect_failures = [var.hostconfig_custom_configuration_script_url]
+}
+
+run "custom_gallery_image_version" {
+  command = apply
+
+  variables {
+    hostconfig_image_type      = "Custom"
+    hostconfig_custom_image_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-images/providers/Microsoft.Compute/galleries/galtest/images/win11-avd/versions/1.0.0"
+  }
+
+  assert {
+    condition     = azapi_resource.avd_host_config[0].body.properties.imageInfo.type == "Custom"
+    error_message = "imageInfo.type should be Custom."
+  }
+
+  assert {
+    condition     = azapi_resource.avd_host_config[0].body.properties.imageInfo.customInfo.resourceId == var.hostconfig_custom_image_id
+    error_message = "imageInfo.customInfo.resourceId should match hostconfig_custom_image_id."
+  }
+
+  assert {
+    condition     = !contains(keys(azapi_resource.avd_host_config[0].body.properties.imageInfo), "marketplaceInfo")
+    error_message = "marketplaceInfo must be omitted when using a Custom image."
+  }
+
+  assert {
+    condition     = length(data.azapi_resource_list.image_offer_skus) == 0 && length(data.azapi_resource_list.image_offer_sku_versions) == 0
+    error_message = "Marketplace image data sources should not be queried for Custom images."
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.pool_custom_image_reader) == 1
+    error_message = "A Reader role assignment should be created for the host pool identity by default."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.pool_custom_image_reader[0].role_definition_name == "Reader" && azurerm_role_assignment.pool_custom_image_reader[0].scope == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-images/providers/Microsoft.Compute/galleries/galtest"
+    error_message = "Gallery image Reader assignment should be scoped to the parent Azure Compute Gallery."
+  }
+}
+
+run "custom_gallery_image_definition_and_opt_out_rbac" {
+  command = plan
+
+  variables {
+    hostconfig_image_type          = "Custom"
+    hostconfig_custom_image_id     = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-images/providers/Microsoft.Compute/galleries/galtest/images/win11-avd"
+    assign_custom_image_permission = false
+  }
+
+  assert {
+    condition     = azapi_resource.avd_host_config[0].body.properties.imageInfo.customInfo.resourceId == var.hostconfig_custom_image_id
+    error_message = "Gallery image definition IDs should be accepted."
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.pool_custom_image_reader) == 0
+    error_message = "assign_custom_image_permission = false should skip the Reader role assignment."
+  }
+}
+
+run "custom_managed_image" {
+  command = plan
+
+  variables {
+    hostconfig_image_type      = "Custom"
+    hostconfig_custom_image_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-images/providers/Microsoft.Compute/images/win11-custom"
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.pool_custom_image_reader[0].scope == var.hostconfig_custom_image_id
+    error_message = "Managed image Reader assignment should be scoped to the managed image resource."
+  }
+}
+
+run "custom_image_staged_preparation" {
+  command = plan
+
+  variables {
+    hostconfig_provisioning_enabled = false
+    hostconfig_image_type           = "Custom"
+    hostconfig_custom_image_id      = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-images/providers/Microsoft.Compute/galleries/galtest/images/win11-avd/versions/1.0.0"
+  }
+
+  assert {
+    condition     = length(azapi_resource.avd_host_config) == 0 && length(azurerm_role_assignment.pool_custom_image_reader) == 1
+    error_message = "Custom image Reader assignment should still be created during staged preparation."
+  }
+}
+
+run "invalid_image_type" {
+  command = plan
+
+  variables {
+    hostconfig_image_type = "CustomImage"
+  }
+
+  expect_failures = [var.hostconfig_image_type]
+}
+
+run "invalid_custom_image_id" {
+  command = plan
+
+  variables {
+    hostconfig_image_type      = "Custom"
+    hostconfig_custom_image_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-images/providers/Microsoft.Compute/galleries/galtest"
+  }
+
+  expect_failures = [var.hostconfig_custom_image_id]
+}
+
+run "custom_image_requires_id" {
+  command = plan
+
+  variables {
+    hostconfig_image_type = "Custom"
+  }
+
+  expect_failures = [azapi_resource.avd_host_pool]
+}
+
+run "marketplace_rejects_custom_image_id" {
+  command = plan
+
+  variables {
+    hostconfig_custom_image_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-images/providers/Microsoft.Compute/galleries/galtest/images/win11-avd/versions/1.0.0"
+  }
+
+  expect_failures = [azapi_resource.avd_host_pool]
+}
+
+run "custom_image_rejects_marketplace_override" {
+  command = plan
+
+  variables {
+    hostconfig_image_type      = "Custom"
+    hostconfig_custom_image_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-images/providers/Microsoft.Compute/galleries/galtest/images/win11-avd/versions/1.0.0"
+    hostconfig_image_sku       = "win11-24h2-avd"
+  }
+
+  expect_failures = [azapi_resource.avd_host_pool]
 }
