@@ -381,7 +381,7 @@ run "fslogix_provisioned_v2" {
 
   variables {
     name           = "avdhost"
-    vm_name_prefix = "pgisavdhost"
+    vm_name_prefix = "pgisavd01"
     fslogix = {
       storage_account_name              = "ttestavdprofiles"
       private_endpoint_subnet_id        = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-network/providers/Microsoft.Network/virtualNetworks/vnet-test/subnets/snet-pe"
@@ -422,13 +422,13 @@ run "fslogix_provisioned_v2" {
   }
 
   assert {
-    condition     = azapi_resource.avd_host_config[0].body.properties.vmNamePrefix == "pgisavdhost"
-    error_message = "An 11-character VM name prefix should be accepted."
+    condition     = azapi_resource.avd_host_config[0].body.properties.vmNamePrefix == "pgisavd01"
+    error_message = "A nine-character VM name prefix should be accepted."
   }
 
   assert {
-    condition     = azuread_group.avd_host_group.dynamic_membership[0].rule == "(device.displayName -startsWith \"pgisavdhost\") and (device.deviceOSType -eq \"Windows\")"
-    error_message = "Host device group should match the 11-character prefix."
+    condition     = azuread_group.avd_host_group.dynamic_membership[0].rule == "(device.displayName -startsWith \"pgisavd01\") and (device.deviceOSType -eq \"Windows\")"
+    error_message = "Host device group should match the configured VM name prefix."
   }
 }
 
@@ -452,7 +452,7 @@ run "invalid_vm_name_prefix_length" {
   command = plan
 
   variables {
-    vm_name_prefix = "pgisavdhost1"
+    vm_name_prefix = "pgisavd001"
   }
 
   expect_failures = [var.vm_name_prefix]
@@ -463,7 +463,7 @@ run "long_pool_name_with_explicit_vm_name_prefix" {
 
   variables {
     name           = "avdhosts01"
-    vm_name_prefix = "examplehost"
+    vm_name_prefix = "avdhost01"
   }
 
   assert {
@@ -472,7 +472,7 @@ run "long_pool_name_with_explicit_vm_name_prefix" {
   }
 
   assert {
-    condition     = azapi_resource.avd_host_config[0].body.properties.vmNamePrefix == "examplehost"
+    condition     = azapi_resource.avd_host_config[0].body.properties.vmNamePrefix == "avdhost01"
     error_message = "A long pool name should use the explicitly supplied VM name prefix."
   }
 }
@@ -481,8 +481,7 @@ run "generated_vm_name_prefix_too_long" {
   command = plan
 
   variables {
-    name              = "avdhosts02"
-    subscription_name = "t-test1"
+    name = "avd01"
   }
 
   expect_failures = [azapi_resource.avd_host_config]
