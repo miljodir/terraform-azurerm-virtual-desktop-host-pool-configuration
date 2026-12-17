@@ -13,9 +13,8 @@ variable "vm_name_prefix" {
   description = "If you don't want a dynamically generated name prefix, specify it here. AVD names session hosts '<prefix>-<n>' with an unpadded sequential number starting at 0 (e.g. prefix-0, prefix-1)."
   default     = ""
   validation {
-    # The sessionHostConfigurations API limits vmNamePrefix to 11 characters.
-    condition     = length(var.vm_name_prefix) <= 11
-    error_message = "The name can be a maximum of 11 characters"
+    condition     = length(var.vm_name_prefix) < 10
+    error_message = "The VM name prefix must be fewer than 10 characters."
   }
 }
 

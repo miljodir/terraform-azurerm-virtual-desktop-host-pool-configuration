@@ -39,7 +39,9 @@ module "avd_desktop" {
 
 ## Session host naming
 
-`name` is at most 10 characters. The VM name prefix defaults to `<subscription_name><name>` without dashes; override it with `vm_name_prefix`. The session host configuration API limits the effective prefix to **11 characters**, which the module enforces. For longer pool names such as `avdhosts01` or `avdhosts02`, set `vm_name_prefix` explicitly if the generated prefix would exceed this limit. AVD appends a hyphen and an unpadded sequential number starting at 0, so prefix `examplehost` yields `examplehost-0`, `examplehost-1`, … `examplehost-10`. Zero-padded suffixes such as `-01` are not configurable. The FSLogix bootstrap host check (`^<prefix>-\d+$`) and the dynamic Entra device group (`startsWith <prefix>`) follow this format.
+`name` is at most 10 characters. The VM name prefix defaults to `<subscription_name><name>` without dashes; override it with `vm_name_prefix`. Azure's session host configuration service requires the prefix to be **fewer than 10 characters** (at most nine). Set a shorter `vm_name_prefix` explicitly if the generated prefix is 10 characters or longer, for example with `name = "avdhosts01"`.
+
+AVD appends a hyphen and an unpadded sequential number starting at 0, so prefix `avdhost01` yields `avdhost01-0`, `avdhost01-1`, … `avdhost01-10`. Zero-padded suffixes such as `-01` are not configurable. The FSLogix bootstrap host check (`^<prefix>-\d+$`) and the dynamic Entra device group (`startsWith <prefix>`) follow this format.
 
 ## Staged session host provisioning
 
