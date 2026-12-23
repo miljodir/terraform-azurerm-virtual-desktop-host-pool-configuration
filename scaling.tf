@@ -6,6 +6,7 @@ resource "azurerm_virtual_desktop_scaling_plan" "main" {
   friendly_name       = var.scaling_friendly_name
   description         = var.scaling_description
   time_zone           = var.scaling_timezone
+  exclusion_tag       = var.scaling_exclusion_tag
 
   dynamic "schedule" {
     for_each = var.scaling_schedules
