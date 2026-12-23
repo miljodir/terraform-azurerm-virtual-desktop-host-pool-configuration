@@ -73,8 +73,8 @@ resource "azapi_resource" "avd_host_config" {
 
   lifecycle {
     precondition {
-      condition     = length(local.vm_name_prefix) < 10
-      error_message = "The effective VM name prefix '${local.vm_name_prefix}' must be fewer than 10 characters. Set vm_name_prefix to a shorter prefix."
+      condition     = length(local.vm_name_prefix) <= 11
+      error_message = "The effective VM name prefix '${local.vm_name_prefix}' must be at most 11 characters. Set vm_name_prefix to a shorter prefix."
     }
   }
 }

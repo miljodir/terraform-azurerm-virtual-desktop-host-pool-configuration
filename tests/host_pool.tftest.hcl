@@ -75,7 +75,7 @@ override_data {
   target = data.azapi_resource_list.image_offer_sku_versions[0]
   values = {
     output = {
-      names = ["26100.1000.240101", "26100.2000.240201"]
+      names = ["26200.10251.261209", "26100.99999.261209", "26200.10251.261208", "26200.9974.261109"]
     }
   }
 }
@@ -126,8 +126,8 @@ run "defaults" {
   }
 
   assert {
-    condition     = local.use_avd_sku_version == "26100.2000.240201"
-    error_message = "The latest image version should be selected."
+    condition     = azapi_resource.avd_host_config[0].body.properties.imageInfo.marketplaceInfo.exactVersion == "26200.10251.261209"
+    error_message = "The numerically greatest Marketplace image version should be selected regardless of API order."
   }
 
   assert {
@@ -480,7 +480,7 @@ run "invalid_vm_name_prefix_length" {
   command = plan
 
   variables {
-    vm_name_prefix = "pgisavd001"
+    vm_name_prefix = "pgisavd00001"
   }
 
   expect_failures = [var.vm_name_prefix]
@@ -491,7 +491,7 @@ run "long_pool_name_with_explicit_vm_name_prefix" {
 
   variables {
     name           = "avdhosts01"
-    vm_name_prefix = "avdhost01"
+    vm_name_prefix = "avdhosts001"
   }
 
   assert {
@@ -500,8 +500,22 @@ run "long_pool_name_with_explicit_vm_name_prefix" {
   }
 
   assert {
-    condition     = azapi_resource.avd_host_config[0].body.properties.vmNamePrefix == "avdhost01"
-    error_message = "A long pool name should use the explicitly supplied VM name prefix."
+    condition     = azapi_resource.avd_host_config[0].body.properties.vmNamePrefix == "avdhosts001"
+    error_message = "An explicitly supplied 11-character VM name prefix should be accepted unchanged."
+  }
+}
+
+run "generated_ten_character_vm_name_prefix" {
+  command = plan
+
+  variables {
+    subscription_name = "p-avd"
+    name              = "sqlmgt"
+  }
+
+  assert {
+    condition     = azapi_resource.avd_host_config[0].body.properties.vmNamePrefix == "pavdsqlmgt"
+    error_message = "A generated 10-character VM name prefix should be accepted unchanged."
   }
 }
 
@@ -509,7 +523,7 @@ run "generated_vm_name_prefix_too_long" {
   command = plan
 
   variables {
-    name = "avd01"
+    name = "avd0001"
   }
 
   expect_failures = [azapi_resource.avd_host_config]

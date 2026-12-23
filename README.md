@@ -11,7 +11,7 @@ Session hosts use [Trusted Launch](https://learn.microsoft.com/en-us/azure/virtu
 
 ## Custom images (Azure Compute Gallery)
 
-By default, `hostconfig_image_type = "Marketplace"` uses Azure Marketplace images (`hostconfig_image_publisher`, `hostconfig_image_offer`, `hostconfig_image_sku`, `hostconfig_image_version`). To use a custom image from an Azure Compute Gallery (or a managed image) instead, set `hostconfig_image_type = "Custom"` and `hostconfig_custom_image_id`:
+By default, `hostconfig_image_type = "Marketplace"` uses Azure Marketplace images (`hostconfig_image_publisher`, `hostconfig_image_offer`, `hostconfig_image_sku`, `hostconfig_image_version`). The default `hostconfig_image_version = "latest"` selects the highest numeric version of the chosen SKU, regardless of the order returned by Azure. To use a custom image from an Azure Compute Gallery (or a managed image) instead, set `hostconfig_image_type = "Custom"` and `hostconfig_custom_image_id`:
 
 ```hcl
 module "avd_desktop" {
@@ -39,7 +39,7 @@ module "avd_desktop" {
 
 ## Session host naming
 
-`name` is at most 10 characters. The VM name prefix defaults to `<subscription_name><name>` without dashes; override it with `vm_name_prefix`. Azure's session host configuration service requires the prefix to be **fewer than 10 characters** (at most nine). Set a shorter `vm_name_prefix` explicitly if the generated prefix is 10 characters or longer, for example with `name = "avdhosts01"`.
+`name` is at most 10 characters. The VM name prefix defaults to `<subscription_name><name>` without dashes; override it with `vm_name_prefix`. The module accepts prefixes up to 11 characters so existing configurations can keep their names. **Use at most nine characters for new session host configurations:** Azure may reject 10- or 11-character prefixes at creation. If the generated prefix is too long for a new pool, set a shorter `vm_name_prefix` explicitly. The module does not truncate prefixes or rename hosts.
 
 AVD appends a hyphen and an unpadded sequential number starting at 0, so prefix `avdhost01` yields `avdhost01-0`, `avdhost01-1`, … `avdhost01-10`. Zero-padded suffixes such as `-01` are not configurable. The FSLogix bootstrap host check (`^<prefix>-\d+$`) and the dynamic Entra device group (`startsWith <prefix>`) follow this format.
 
