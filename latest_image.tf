@@ -26,8 +26,16 @@ locals {
   latest_avd_sku = length(local.avd_sku_names) > 0 ? local.avd_sku_names[length(local.avd_sku_names) - 1] : null
   use_avd_sku    = var.hostconfig_image_type != "Marketplace" ? null : (var.hostconfig_image_sku != "avd-latest" ? var.hostconfig_image_sku : local.latest_avd_sku)
 
-  avd_sku_version_names  = var.hostconfig_image_type == "Marketplace" ? data.azapi_resource_list.image_offer_sku_versions[0].output.names : []
-  latest_avd_sku_version = length(local.avd_sku_version_names) > 0 ? local.avd_sku_version_names[length(local.avd_sku_version_names) - 1] : null
+  avd_sku_version_names = var.hostconfig_image_type == "Marketplace" ? data.azapi_resource_list.image_offer_sku_versions[0].output.names : []
+  # Pad each numeric component to the same width so string sorting respects numeric version order.
+  avd_version_component_width = max(concat([1], flatten([
+    for version in local.avd_sku_version_names : [for component in split(".", version) : length(component)]
+  ]))...)
+  avd_sku_versions_sorted = sort([
+    for version in local.avd_sku_version_names :
+    "${join(".", [for component in split(".", version) : format("%0${local.avd_version_component_width}d", tonumber(component))])}|${version}"
+  ])
+  latest_avd_sku_version = length(local.avd_sku_versions_sorted) > 0 ? split("|", local.avd_sku_versions_sorted[length(local.avd_sku_versions_sorted) - 1])[1] : null
   use_avd_sku_version    = var.hostconfig_image_type != "Marketplace" ? null : (var.hostconfig_image_version != "latest" ? var.hostconfig_image_version : local.latest_avd_sku_version)
 
   # Scope gallery Reader assignments to the gallery itself so galleries/read, images/read,
