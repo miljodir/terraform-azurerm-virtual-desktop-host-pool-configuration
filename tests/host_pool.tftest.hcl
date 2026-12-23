@@ -196,9 +196,37 @@ run "defaults" {
   }
 
   assert {
+    condition     = azurerm_virtual_desktop_scaling_plan.main.exclusion_tag == null
+    error_message = "The scaling plan should have no exclusion tag by default."
+  }
+
+  assert {
     condition     = output.fslogix == null && output.fslogix_bootstrap == null && length(module.fslogix) == 0
     error_message = "FSLogix should be disabled by default."
   }
+}
+
+run "scaling_exclusion_tag" {
+  command = plan
+
+  variables {
+    scaling_exclusion_tag = "no-schedule"
+  }
+
+  assert {
+    condition     = azurerm_virtual_desktop_scaling_plan.main.exclusion_tag == "no-schedule"
+    error_message = "The scaling plan should use the configured VM exclusion tag name."
+  }
+}
+
+run "rejects_blank_scaling_exclusion_tag" {
+  command = plan
+
+  variables {
+    scaling_exclusion_tag = " "
+  }
+
+  expect_failures = [var.scaling_exclusion_tag]
 }
 
 run "remote_apps_and_existing_key_vault" {

@@ -393,6 +393,17 @@ variable "scaling_timezone" {
   description = "The time zone to use for the scaling configuration"
 }
 
+variable "scaling_exclusion_tag" {
+  type        = string
+  default     = null
+  description = "Optional VM tag name that excludes tagged session hosts from Azure Virtual Desktop autoscale."
+
+  validation {
+    condition     = var.scaling_exclusion_tag == null ? true : trimspace(var.scaling_exclusion_tag) != ""
+    error_message = "scaling_exclusion_tag must be a non-blank tag name or null."
+  }
+}
+
 variable "scaling_schedules" {
   type = map(object({
     days_of_week                         = list(string)

@@ -43,6 +43,12 @@ module "avd_desktop" {
 
 AVD appends a hyphen and an unpadded sequential number starting at 0, so prefix `avdhost01` yields `avdhost01-0`, `avdhost01-1`, … `avdhost01-10`. Zero-padded suffixes such as `-01` are not configurable. The FSLogix bootstrap host check (`^<prefix>-\d+$`) and the dynamic Entra device group (`startsWith <prefix>`) follow this format.
 
+## Exclude session hosts from autoscale during maintenance
+
+Set `scaling_exclusion_tag = "no-schedule"` to configure the scaling plan to skip session host VMs with the `no-schedule` tag. The input is a tag **name**, not a tag value, and defaults to `null` (no exclusion tag).
+
+Have your maintenance process add the tag to each VM before maintenance and remove it afterward only if that process added it. The module configures the scaling plan; it does not tag the VMs. [Azure Virtual Desktop autoscale](https://learn.microsoft.com/en-us/azure/virtual-desktop/autoscale-create-assign-scaling-plan) does not start, stop, or change drain mode on excluded hosts.
+
 ## Staged session host provisioning
 
 Set `hostconfig_provisioning_enabled = false` for initial preparation. The module still creates the resource group, host pool with its system-assigned managed identity, workspace, access groups, and enabled role assignments, but creates neither `sessionHostConfigurations/default` nor `sessionHostManagements/default`. The `hostconfig` output is `null` in this stage. Scaling is independent of this gate: disable `enable_scaling` and `start_vm_on_connect` when preparing an isolated pilot.
